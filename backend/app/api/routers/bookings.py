@@ -171,6 +171,93 @@ def export_passengers(
     return StreamingResponse(out, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": f'attachment; filename="pasajeros-{destino_id}-{fecha_salida}.xlsx"'})
 
 
+@router.get("/export/rooming")
+def export_rooming(
+    destino_id: int,
+    fecha_salida: date,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_admin_user),
+):
+    from collections import defaultdict
+    from openpyxl.styles import Alignment
+    from openpyxl.utils import get_column_letter
+
+    destino = db.query(Destino).filter(Destino.id == destino_id).first()
+    if not destino:
+        raise HTTPException(404, "Destino no encontrado")
+    reservas = (db.query(ReservaModel)
+        .outerjoin(Paquete, ReservaModel.paquete_id == Paquete.id)
+        .options(joinedload(ReservaModel.pasajeros), joinedload(ReservaModel.habitaciones),
+                 joinedload(ReservaModel.hotel), joinedload(ReservaModel.paquete))
+        .filter(ReservaModel.estado_reserva == ReservaStatus.APROBADA)
+        .filter(or_(Paquete.destino_id == destino_id,
+                    and_(ReservaModel.paquete_id.is_(None),
+                         func.lower(func.trim(ReservaModel.destino_manual)) == destino.nombre.strip().lower())))
+        .filter(func.coalesce(ReservaModel.fecha_salida, Paquete.fecha_salida) == fecha_salida)
+        .order_by(ReservaModel.id).all())
+    if not reservas:
+        raise HTTPException(404, "No hay reservas aprobadas para ese destino y fecha.")
+    hoteles = {}
+    for reserva in reservas:
+        nombre = (reserva.hotel.nombre if reserva.hotel else reserva.hotel_manual or "Sin hotel asignado").strip()
+        key = ("id", reserva.hotel_id) if reserva.hotel_id else ("manual", nombre.casefold())
+        hoteles.setdefault(key, (nombre, []))[1].append(reserva)
+    wb = Workbook()
+    wb.remove(wb.active)
+    used = set()
+    for nombre, hotel_reservas in hoteles.values():
+        import re
+        base = re.sub(r"[\\/*?:\[\]]", " ", nombre).strip(" '\"")[:31] or "Hotel"
+        title = base
+        suffix = 2
+        while title.casefold() in used:
+            tag = f" ({suffix})"
+            title = base[:31-len(tag)] + tag
+            suffix += 1
+        used.add(title.casefold())
+        ws = wb.create_sheet(title)
+        ws.merge_cells("A1:E1")
+        retornos = {r.fecha_regreso or (r.paquete.fecha_regreso if r.paquete else None) for r in hotel_reservas}
+        regreso = next(iter(retornos)) if len(retornos) == 1 else None
+        texto_regreso = regreso.strftime("%d/%m/%Y") if regreso else "A confirmar"
+        ws["A1"] = f"{nombre} - Fecha in/out {fecha_salida:%d/%m/%Y} / {texto_regreso}"
+        ws["A1"].font = Font(bold=True, size=12)
+        ws.append(["Cant. Hab", "File", "Habitación", "Pasajeros", "Obs"])
+        totals = defaultdict(lambda: [0, 0])
+        room_count = 0
+        unassigned = []
+        for reserva in hotel_reservas:
+            for hab in sorted(reserva.habitaciones, key=lambda h: h.id):
+                room_count += 1
+                pax = [p for p in sorted(reserva.pasajeros, key=lambda p: p.id) if p.habitacion_id == hab.id]
+                nombres = " / ".join(f"{p.apellido}, {p.nombre}" for p in pax) or "Sin pasajeros asignados"
+                ws.append([room_count, str(reserva.id), hab.tipo, nombres, hab.observaciones or ""])
+                totals[hab.tipo][0] += 1
+                totals[hab.tipo][1] += len(pax)
+            assigned = {h.id for h in reserva.habitaciones}
+            unassigned.extend((reserva.id, p) for p in reserva.pasajeros if p.habitacion_id not in assigned)
+        ws.append(["TIPO", "HABS", "PAX"])
+        for tipo, (habitaciones, pasajeros_count) in sorted(totals.items()):
+            ws.append([tipo, habitaciones, pasajeros_count])
+        ws.append(["TOTAL", sum(v[0] for v in totals.values()), sum(v[1] for v in totals.values())])
+        if unassigned:
+            ws.append([])
+            ws.append(["PASAJEROS SIN HABITACIÓN ASIGNADA"])
+            for reserva_id, pasajero in unassigned:
+                ws.append([None, str(reserva_id), "Sin asignar", f"{pasajero.apellido}, {pasajero.nombre}"])
+        for row in ws.iter_rows():
+            for cell in row:
+                if isinstance(cell.value, str):
+                    cell.data_type = "s"
+                cell.alignment = Alignment(vertical="top", wrap_text=True)
+        for col, width in enumerate([14, 14, 22, 75, 30], 1):
+            ws.column_dimensions[get_column_letter(col)].width = width
+    out = io.BytesIO()
+    wb.save(out)
+    out.seek(0)
+    return StreamingResponse(out, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": f'attachment; filename="rooming-{destino_id}-{fecha_salida}.xlsx"'})
+
+
 @router.get("/{reserva_id}", response_model=Reserva)
 def read_reserva(
     reserva_id: int,
