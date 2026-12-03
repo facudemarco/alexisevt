@@ -1875,6 +1875,20 @@ export default function BookingsPage() {
 
   const [exportError, setExportError] = useState("");
   const [exporting, setExporting] = useState(false);
+  const [exportingRooming, setExportingRooming] = useState(false);
+
+  async function exportRooming() {
+    if (!filterDestino || !filterFechaSalida) return;
+    setExportError(""); setExportingRooming(true);
+    try {
+      const params = new URLSearchParams({ destino_id: filterDestino, fecha_salida: filterFechaSalida });
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/bookings/export/rooming?${params}`, { headers: { Authorization: `Bearer ${Cookies.get("access_token") ?? ""}` } });
+      if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error(body.detail || "No se pudo exportar el rooming."); }
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a"); link.href = url; link.download = `rooming-${filterFechaSalida}.xlsx`; link.click(); URL.revokeObjectURL(url);
+    } catch (e) { setExportError(e instanceof Error ? e.message : "No se pudo exportar el rooming."); }
+    finally { setExportingRooming(false); }
+  }
 
   async function exportPassengers() {
     if (!filterDestino || !filterFechaSalida) { setExportError("Seleccioná un destino y una fecha de salida para exportar."); return; }
@@ -2039,6 +2053,7 @@ export default function BookingsPage() {
         </div>
 
         <button type="button" onClick={exportPassengers} disabled={exporting || !filterDestino || !filterFechaSalida} className="h-10 px-4 rounded-lg bg-emerald-700 text-white text-sm font-bold disabled:bg-gray-400 disabled:opacity-60 disabled:cursor-not-allowed">{exporting ? "Exportando…" : "Exportar lista de pasajeros"}</button>
+        <button type="button" onClick={exportRooming} disabled={exportingRooming || !filterDestino || !filterFechaSalida} className="h-10 px-4 rounded-lg bg-emerald-700 text-white text-sm font-bold disabled:bg-gray-400 disabled:opacity-60 disabled:cursor-not-allowed">{exportingRooming ? "Exportando…" : "Exportar rooming por hotel"}</button>
         <p className="w-full text-xs text-gray-600">La lista incluye pasajeros de reservas aprobadas para el destino y la fecha seleccionados.</p>
         {exportError && <p role="alert" className="w-full text-sm text-red-700">{exportError}</p>}
 
