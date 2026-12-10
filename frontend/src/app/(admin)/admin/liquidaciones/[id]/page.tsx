@@ -230,7 +230,7 @@ function EditItemsModal({
                 <thead className="bg-[#1D5D8C] text-white text-xs">
                   <tr>
                     <th className="text-left px-3 py-2">Descripción</th>
-                    <th className="text-right px-3 py-2">Precio</th>
+                    <th className="text-right px-3 py-2">Precio unitario</th>
                     <th className="text-right px-3 py-2">Pax</th>
                     <th className="text-center px-3 py-2">Com.</th>
                     <th className="px-2"></th>
@@ -492,7 +492,7 @@ export default function LiquidacionDetailPage() {
                 <tr className="bg-[#1D5D8C] text-white">
                   <th className="text-left px-5 py-3 font-bold w-16">Items</th>
                   <th className="text-left px-5 py-3 font-bold">Descripción</th>
-                  <th className="text-right px-5 py-3 font-bold">Precio</th>
+                  <th className="text-right px-5 py-3 font-bold">Precio unitario</th>
                   <th className="text-right px-5 py-3 font-bold">Cant Pax</th>
                   <th className="text-right px-5 py-3 font-bold">Total</th>
                 </tr>

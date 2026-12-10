@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { fetchApi } from "@/lib/api";
-import { adicionalesLiquidacion, ajustarItemsAlTotal, type AdicionalPrecio } from "@/lib/liquidacion";
+import { itemsPorPasajero, type AdicionalPrecio } from "@/lib/liquidacion";
 import { Plus, Eye, Trash2, Search, Receipt } from "lucide-react";
 
 // ── Types ──────────────────────────────────────────────────────────────
@@ -85,7 +85,6 @@ function NuevaLiquidacionModal({
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [selectedReserva, setSelectedReserva] = useState<ReservaParaSelector | null>(null);
-  const [avisoTotal, setAvisoTotal] = useState(false);
   const [form, setForm] = useState({
     fecha: new Date().toISOString().split("T")[0],
     comision_porcentaje: 15,
@@ -108,40 +107,7 @@ function NuevaLiquidacionModal({
   const handleSelectReserva = (r: ReservaParaSelector) => {
     setSelectedReserva(r);
     const totalPax = (r.pasajeros_adultos ?? 1) + (r.pasajeros_menores ?? 0);
-    const preItems: { descripcion: string; precio: string; cant_pax: number; aplica_comision: boolean }[] = [];
-
-    if (r.paquete) {
-      // Precio base — comisionable
-      preItems.push({
-        descripcion: "Precio de venta",
-        precio: String(r.paquete.precio_base || 0),
-        cant_pax: totalPax,
-        aplica_comision: true,
-      });
-
-      // Precio adicional (ej: adicional cama) — comisionable
-      preItems.push(...adicionalesLiquidacion(
-        r.paquete.adicionales_json?.adicionales_precio,
-        r.paquete.precio_adicional,
-        r.pasajeros_adultos ?? 1,
-      ));
-
-      // Gastos de reserva (gastos administrativos) — NO comisionable
-      if (r.paquete.gastos_reserva && Number(r.paquete.gastos_reserva) > 0) {
-        preItems.push({
-          descripcion: "Gastos administrativos",
-          precio: String(r.paquete.gastos_reserva),
-          cant_pax: totalPax,
-          aplica_comision: false,
-        });
-      }
-    }
-
-    // A reservation total is already the price for the entire booking. Only
-    // use the package breakdown if it adds up to that agreed total.
-    const adjusted = ajustarItemsAlTotal(preItems, r.precio_total);
-    setAvisoTotal(adjusted !== preItems);
-    setItems(adjusted);
+    setItems(itemsPorPasajero(r.precio_total, totalPax, Number(r.paquete?.gastos_reserva ?? 0)));
   };
 
   const addItem = () =>
@@ -289,7 +255,7 @@ function NuevaLiquidacionModal({
 
               {/* Items */}
               <div>
-                {avisoTotal && <p className="mb-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Se cargó el total pactado como un solo ítem comisionable. Revisá y ajustá el desglose si incluye conceptos sin comisión.</p>}
+                <p className="mb-2 rounded-lg bg-blue-50 p-3 text-xs text-blue-900">El precio pactado se distribuye entre los pasajeros. Los gastos de reserva se suman por pasajero sin comisión; revisá los importes antes de guardar.</p>
                 <div className="flex items-center justify-between mb-2">
                   <label className="text-sm font-semibold text-gray-700">Ítems</label>
                   <button onClick={addItem} className="flex items-center gap-1 text-xs text-[#1D5D8C] hover:underline">
@@ -301,7 +267,7 @@ function NuevaLiquidacionModal({
                     <thead className="bg-[#1D5D8C] text-white">
                       <tr>
                         <th className="text-left px-3 py-2">Descripción</th>
-                        <th className="text-right px-3 py-2">Precio</th>
+                        <th className="text-right px-3 py-2">Precio unitario</th>
                         <th className="text-right px-3 py-2">Pax</th>
                         <th className="text-center px-3 py-2">Comisión</th>
                         <th className="px-2 py-2"></th>

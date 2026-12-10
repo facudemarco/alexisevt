@@ -18,6 +18,23 @@ export function ajustarItemsAlTotal(items: ItemSugerido[], total: number): ItemS
     : [{ descripcion: "Precio total de la reserva", precio: String(total), cant_pax: 1, aplica_comision: true }];
 }
 
+/** Divide el total pactado sin perder centavos. Los gastos se suman aparte. */
+export function itemsPorPasajero(total: number, cantidad: number, gastoUnitario: number): ItemSugerido[] {
+  const pax = Math.max(1, Math.trunc(cantidad) || 1);
+  const centavos = Math.round((Number(total) || 0) * 100);
+  const unitario = Math.floor(centavos / pax);
+  const resto = centavos - unitario * pax;
+  const items: ItemSugerido[] = [{
+    descripcion: "Precio de la reserva",
+    precio: (unitario / 100).toFixed(2),
+    cant_pax: pax,
+    aplica_comision: true,
+  }];
+  if (resto) items.push({ descripcion: "Ajuste de redondeo", precio: (resto / 100).toFixed(2), cant_pax: 1, aplica_comision: true });
+  if (Number(gastoUnitario) > 0) items.push({ descripcion: "Gastos de reserva", precio: Number(gastoUnitario).toFixed(2), cant_pax: pax, aplica_comision: false });
+  return items;
+}
+
 export function adicionalesLiquidacion(
   adicionales: AdicionalPrecio[] | undefined,
   precioAdicional: number,
