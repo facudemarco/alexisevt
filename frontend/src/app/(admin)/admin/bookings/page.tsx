@@ -95,7 +95,7 @@ interface PaqueteDetalle {
 
 interface Reserva {
   id: number;
-  vendedor_id: number;
+  vendedor_id: number | null;
   paquete_id?: number | null;
   hotel_id?: number;
   titulo_viaje?: string;
@@ -119,7 +119,7 @@ interface Reserva {
   duracion_noches?: number;
   es_bloqueo?: boolean;
   fecha_creacion: string;
-  vendedor?: { id: number; nombre: string; email: string; nombre_sistema?: string };
+  vendedor?: { id: number; nombre: string; email: string; nombre_sistema?: string; rol?: string } | null;
   hotel?: { id: number; nombre: string; direccion?: string; telefono?: string };
   paquete?: PaqueteDetalle;
   pasajeros: Pasajero[];
@@ -1865,7 +1865,7 @@ export default function BookingsPage() {
   const [destinos, setDestinos]     = useState<Destino[]>([]);
   const [loading, setLoading]       = useState(true);
 
-  const [filterCliente, setFilterCliente]         = useState("");
+  const [filterVendedor, setFilterVendedor]         = useState("");
   const [filterDestino, setFilterDestino]         = useState("");
   const [filterEstado, setFilterEstado]           = useState("");
   const [filterTipo, setFilterTipo]               = useState("");
@@ -1928,9 +1928,14 @@ export default function BookingsPage() {
 
   useEffect(() => { load(); }, []);
 
-  const clienteOptions = useMemo(() => {
-    const names = reservas.map((r) => r.cliente_nombre ?? "").filter(Boolean);
-    return [...new Set(names)].sort();
+  const vendedorOptions = useMemo(() => {
+    const vendedores = new Map<number, string>();
+    for (const r of reservas) {
+      if (r.vendedor_id != null && r.vendedor?.rol !== "admin") {
+        vendedores.set(r.vendedor_id, r.vendedor?.nombre_sistema || r.vendedor?.nombre || `Vendedor #${r.vendedor_id}`);
+      }
+    }
+    return [...vendedores.entries()].sort((a, b) => a[1].localeCompare(b[1], "es"));
   }, [reservas]);
 
   const periodoOptions = useMemo(() => {
@@ -1942,7 +1947,8 @@ export default function BookingsPage() {
     let result = reservas.filter((r) => {
       const searchId = filterReservaId.replace("#", "").trim();
       if (searchId && !String(r.id).includes(searchId)) return false;
-      if (filterCliente && r.cliente_nombre !== filterCliente) return false;
+      if (filterVendedor === "sin-vendedor" && r.vendedor_id != null && r.vendedor?.rol !== "admin") return false;
+      if (filterVendedor && filterVendedor !== "sin-vendedor" && (r.vendedor?.rol === "admin" || String(r.vendedor_id) !== filterVendedor)) return false;
       if (filterEstado && r.estado_reserva !== filterEstado) return false;
       if (filterTipo === "bloqueo" && !r.es_bloqueo) return false;
       if (filterTipo === "regular" && r.es_bloqueo) return false;
@@ -1977,13 +1983,13 @@ export default function BookingsPage() {
     });
 
     return result;
-  }, [reservas, filterCliente, filterEstado, filterTipo, filterDestino, filterPeriodo, filterFechaSalida, sortBy, sortOrder, filterReservaId]);
+  }, [reservas, filterVendedor, filterEstado, filterTipo, filterDestino, filterPeriodo, filterFechaSalida, sortBy, sortOrder, filterReservaId]);
 
   function handleUpdate(updated: Reserva) {
     setReservas((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
   }
 
-  const hasFilters = filterCliente || filterDestino || filterEstado || filterTipo || filterPeriodo || filterFechaSalida || filterReservaId;
+  const hasFilters = filterVendedor || filterDestino || filterEstado || filterTipo || filterPeriodo || filterFechaSalida || filterReservaId;
 
   return (
     <div className="p-4 md:p-6 h-full flex flex-col gap-6">
@@ -2009,9 +2015,10 @@ export default function BookingsPage() {
           <option value="bloqueo">Bloqueos grupales</option>
         </FilterSelect>
 
-        <FilterSelect label="Cliente / Grupo" value={filterCliente} onChange={setFilterCliente}>
-          <option value="">Todos los clientes</option>
-          {clienteOptions.map((n) => <option key={n} value={n}>{n}</option>)}
+        <FilterSelect label="Vendedor" value={filterVendedor} onChange={setFilterVendedor}>
+          <option value="">Todos los vendedores</option>
+          <option value="sin-vendedor">Sin vendedor</option>
+          {vendedorOptions.map(([id, nombre]) => <option key={id} value={String(id)}>{nombre}</option>)}
         </FilterSelect>
 
         <FilterSelect label="Destino" value={filterDestino} onChange={setFilterDestino}>
@@ -2060,7 +2067,7 @@ export default function BookingsPage() {
         {hasFilters && (
           <button
             onClick={() => {
-              setFilterCliente("");
+              setFilterVendedor("");
               setFilterDestino("");
               setFilterEstado("");
               setFilterTipo("");
@@ -2094,7 +2101,7 @@ export default function BookingsPage() {
                 {[
                   { id: "id", label: "ID", width: "w-20" },
                   { id: "fecha_creacion", label: "Alta", width: "w-28" },
-                  { id: "cliente", label: "Cliente / Grupo", width: "" },
+                  { id: "cliente", label: "Titular de la reserva", width: "" },
                   { id: "destino", label: "Destino", width: "" },
                   { id: "salida", label: "Salida", width: "w-28" },
                   { id: "pasajeros", label: "Pasajeros", width: "w-24" },
