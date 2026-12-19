@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { CategoryLinkStatus } from "./CategoryLinkStatus";
 
 interface CategoryItem {
   id: number;
@@ -96,7 +97,7 @@ export async function CategoryList() {
               >
                 <Image
                   src={imageUrl}
-                  alt={cat.nombre}
+                  alt=""
                   fill
                   sizes="(max-width: 639px) 340px, (max-width: 1023px) 50vw, 25vw"
                   className="object-cover object-center transition-transform duration-500 group-hover:scale-[1.04] motion-reduce:transform-none motion-reduce:transition-none"
@@ -112,6 +113,7 @@ export async function CategoryList() {
                     Ver opciones <span aria-hidden="true">→</span>
                   </span>
                 </div>
+                <CategoryLinkStatus />
               </Link>
             );
           })}
