@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { fetchApi } from "@/lib/api";
-import { itemsPorPasajero, type AdicionalPrecio } from "@/lib/liquidacion";
+import { itemsPorPasajero } from "@/lib/liquidacion";
 import { Plus, Eye, Trash2, Search, Receipt } from "lucide-react";
 
 // ── Types ──────────────────────────────────────────────────────────────
@@ -59,10 +59,6 @@ interface ReservaParaSelector {
   pasajeros_menores: number;
   paquete?: {
     titulo_subtitulo: string;
-    precio_base: number;
-    precio_adicional: number;
-    gastos_reserva: number;
-    adicionales_json?: { adicionales_precio?: AdicionalPrecio[] } | null;
     destino?: { nombre: string };
   } | null;
   estado_reserva: string;
@@ -107,11 +103,14 @@ function NuevaLiquidacionModal({
   const handleSelectReserva = (r: ReservaParaSelector) => {
     setSelectedReserva(r);
     const totalPax = (r.pasajeros_adultos ?? 1) + (r.pasajeros_menores ?? 0);
-    setItems(itemsPorPasajero(r.precio_total, totalPax, Number(r.paquete?.gastos_reserva ?? 0)));
+    setItems(itemsPorPasajero(r.precio_total, totalPax));
   };
 
   const addItem = () =>
     setItems((prev) => [...prev, { descripcion: "", precio: "0", cant_pax: 1, aplica_comision: true }]);
+
+  const addGastos = () =>
+    setItems((prev) => [...prev, { descripcion: "Gastos administrativos", precio: "0", cant_pax: Math.max(1, (selectedReserva?.pasajeros_adultos ?? 0) + (selectedReserva?.pasajeros_menores ?? 0)), aplica_comision: false }]);
 
   const removeItem = (idx: number) => setItems((prev) => prev.filter((_, i) => i !== idx));
 
@@ -255,12 +254,17 @@ function NuevaLiquidacionModal({
 
               {/* Items */}
               <div>
-                <p className="mb-2 rounded-lg bg-blue-50 p-3 text-xs text-blue-900">El precio pactado se distribuye entre los pasajeros. Los gastos de reserva se suman por pasajero sin comisión; revisá los importes antes de guardar.</p>
+                <p className="mb-2 rounded-lg bg-blue-50 p-3 text-xs text-blue-900">El precio pactado se distribuye entre los pasajeros. Agregá los gastos administrativos manualmente sin comisión y revisá los importes antes de guardar.</p>
                 <div className="flex items-center justify-between mb-2">
                   <label className="text-sm font-semibold text-gray-700">Ítems</label>
+                  <div className="flex items-center gap-3">
+                  <button onClick={addGastos} className="flex items-center gap-1 text-xs text-[#1D5D8C] hover:underline">
+                    <Plus className="w-3 h-3" /> Agregar gastos sin comisión
+                  </button>
                   <button onClick={addItem} className="flex items-center gap-1 text-xs text-[#1D5D8C] hover:underline">
                     <Plus className="w-3 h-3" /> Agregar ítem
                   </button>
+                  </div>
                 </div>
                 <div className="border border-gray-200 rounded-lg overflow-hidden">
                   <table className="w-full text-sm">
