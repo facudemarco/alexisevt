@@ -59,6 +59,7 @@ interface ReservaParaSelector {
   pasajeros_menores: number;
   paquete?: {
     titulo_subtitulo: string;
+    gastos_reserva: number;
     destino?: { nombre: string };
   } | null;
   estado_reserva: string;
@@ -87,7 +88,7 @@ function NuevaLiquidacionModal({
     notas: "",
   });
   const [items, setItems] = useState<
-    { descripcion: string; precio: string; cant_pax: number; aplica_comision: boolean }[]
+    { descripcion: string; precio: string; cant_pax: number; aplica_comision: boolean; sugerencia_gastos?: boolean }[]
   >([]);
 
   useEffect(() => {
@@ -110,7 +111,7 @@ function NuevaLiquidacionModal({
     setItems((prev) => [...prev, { descripcion: "", precio: "0", cant_pax: 1, aplica_comision: true }]);
 
   const addGastos = () =>
-    setItems((prev) => [...prev, { descripcion: "Gastos administrativos", precio: "0", cant_pax: Math.max(1, (selectedReserva?.pasajeros_adultos ?? 0) + (selectedReserva?.pasajeros_menores ?? 0)), aplica_comision: false }]);
+    setItems((prev) => prev.some((item) => item.sugerencia_gastos) ? prev : [...prev, { descripcion: "Gastos administrativos", precio: String(Number(selectedReserva?.paquete?.gastos_reserva) || 0), cant_pax: Math.max(1, (selectedReserva?.pasajeros_adultos ?? 0) + (selectedReserva?.pasajeros_menores ?? 0)), aplica_comision: false, sugerencia_gastos: true }]);
 
   const removeItem = (idx: number) => setItems((prev) => prev.filter((_, i) => i !== idx));
 
@@ -254,11 +255,11 @@ function NuevaLiquidacionModal({
 
               {/* Items */}
               <div>
-                <p className="mb-2 rounded-lg bg-blue-50 p-3 text-xs text-blue-900">El precio pactado se distribuye entre los pasajeros. Agregá los gastos administrativos manualmente sin comisión y revisá los importes antes de guardar.</p>
+                <p className="mb-2 rounded-lg bg-blue-50 p-3 text-xs text-blue-900">El precio pactado se distribuye entre los pasajeros. Los gastos administrativos no se suman automáticamente; podés agregarlos sin comisión y editar sus importes antes de guardar.{Number(selectedReserva.paquete?.gastos_reserva) > 0 && <> El paquete sugiere {new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 2 }).format(Number(selectedReserva.paquete?.gastos_reserva))} por pasajero.</>}</p>
                 <div className="flex items-center justify-between mb-2">
                   <label className="text-sm font-semibold text-gray-700">Ítems</label>
                   <div className="flex items-center gap-3">
-                  <button onClick={addGastos} className="flex items-center gap-1 text-xs text-[#1D5D8C] hover:underline">
+                  <button onClick={addGastos} disabled={items.some((item) => item.sugerencia_gastos)} className="flex items-center gap-1 text-xs text-[#1D5D8C] hover:underline disabled:opacity-50 disabled:no-underline">
                     <Plus className="w-3 h-3" /> Agregar gastos sin comisión
                   </button>
                   <button onClick={addItem} className="flex items-center gap-1 text-xs text-[#1D5D8C] hover:underline">
