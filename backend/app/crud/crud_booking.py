@@ -1,5 +1,5 @@
 from datetime import date
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 from sqlalchemy.orm.attributes import set_committed_value
 from sqlalchemy import asc
 from fastapi import HTTPException
@@ -7,6 +7,18 @@ from app.models.package import Paquete
 from typing import Optional
 from app.models.booking import Reserva, Pasajero, HabitacionReserva, ReservaStatus
 from app.schemas.booking import ReservaCreate, ReservaFullUpdate
+from app.crud.crud_package import paquete_loaders
+
+
+def _reserva_loaders():
+    """Everything schemas.booking.Reserva serializes, without per-row lazy loads."""
+    return (
+        joinedload(Reserva.pasajeros).joinedload(Pasajero.punto_ascenso),
+        selectinload(Reserva.vendedor),
+        selectinload(Reserva.hotel),
+        selectinload(Reserva.habitaciones),
+        *paquete_loaders(selectinload(Reserva.paquete)),
+    )
 
 
 def get_reserva(db: Session, reserva_id: int):
@@ -22,7 +34,7 @@ def get_reservas_by_vendedor(db: Session, vendedor_id: int, skip: int = 0, limit
     from app.models.package import Paquete
     return (
         db.query(Reserva)
-        .options(joinedload(Reserva.pasajeros).joinedload(Pasajero.punto_ascenso))
+        .options(*_reserva_loaders())
         .outerjoin(Paquete, Reserva.paquete_id == Paquete.id)
         .filter(Reserva.vendedor_id == vendedor_id)
         .order_by(asc(Paquete.fecha_salida))
@@ -43,7 +55,7 @@ def get_todas_reservas(
 
     q = (
         db.query(Reserva)
-        .options(joinedload(Reserva.pasajeros).joinedload(Pasajero.punto_ascenso))
+        .options(*_reserva_loaders())
         .outerjoin(Paquete, Reserva.paquete_id == Paquete.id)
     )
 
