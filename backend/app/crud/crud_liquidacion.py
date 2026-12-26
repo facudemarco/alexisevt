@@ -1,6 +1,8 @@
 from sqlalchemy.orm import Session, joinedload
 from typing import Optional, List
 from app.models.liquidacion import Liquidacion, LiquidacionItem, Pago
+from app.models.booking import Reserva
+from app.models.package import Paquete
 from app.schemas.liquidacion import LiquidacionCreate, LiquidacionUpdate, PagoCreate, LiquidacionResponse, ReservaResumen
 
 
@@ -38,7 +40,7 @@ def _query(db: Session):
         .options(
             joinedload(Liquidacion.items),
             joinedload(Liquidacion.pagos),
-            joinedload(Liquidacion.reserva),
+            joinedload(Liquidacion.reserva).selectinload(Reserva.paquete).joinedload(Paquete.destino),
         )
     )
 
