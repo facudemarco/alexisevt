@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { fetchApi } from "@/lib/api";
-import { itemsPorPasajero } from "@/lib/liquidacion";
+import { desglosarReserva, type AdicionalPrecio } from "@/lib/liquidacion";
 import { Plus, Eye, Trash2, Search, Receipt } from "lucide-react";
 
 // ── Types ──────────────────────────────────────────────────────────────
@@ -57,9 +57,14 @@ interface ReservaParaSelector {
   precio_total: number;
   pasajeros_adultos: number;
   pasajeros_menores: number;
+  hotel_id?: number | null;
   paquete?: {
     titulo_subtitulo: string;
     gastos_reserva: number;
+    precio_base: number;
+    precio_adicional?: number;
+    adicionales_json?: { adicionales_precio?: AdicionalPrecio[] } | null;
+    hotel_detalles?: { hotel_id: number; precio?: number | null }[];
     destino?: { nombre: string };
   } | null;
   estado_reserva: string;
@@ -82,6 +87,7 @@ function NuevaLiquidacionModal({
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [selectedReserva, setSelectedReserva] = useState<ReservaParaSelector | null>(null);
+  const [requiereRevision, setRequiereRevision] = useState(false);
   const [form, setForm] = useState({
     fecha: new Date().toISOString().split("T")[0],
     comision_porcentaje: 15,
@@ -103,8 +109,9 @@ function NuevaLiquidacionModal({
 
   const handleSelectReserva = (r: ReservaParaSelector) => {
     setSelectedReserva(r);
-    const totalPax = (r.pasajeros_adultos ?? 1) + (r.pasajeros_menores ?? 0);
-    setItems(itemsPorPasajero(r.precio_total, totalPax));
+    const detalle = desglosarReserva(r.precio_total, r.pasajeros_adultos, r.pasajeros_menores, r.paquete, r.hotel_id);
+    setItems(detalle.items);
+    setRequiereRevision(detalle.requiereRevision);
   };
 
   const addItem = () =>
@@ -255,7 +262,8 @@ function NuevaLiquidacionModal({
 
               {/* Items */}
               <div>
-                <p className="mb-2 rounded-lg bg-blue-50 p-3 text-xs text-blue-900">El precio pactado se distribuye entre los pasajeros. Los gastos administrativos no se suman automáticamente; podés agregarlos sin comisión y editar sus importes antes de guardar.{Number(selectedReserva.paquete?.gastos_reserva) > 0 && <> El paquete sugiere {new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 2 }).format(Number(selectedReserva.paquete?.gastos_reserva))} por pasajero.</>}</p>
+                <p className="mb-2 rounded-lg bg-blue-50 p-3 text-xs text-blue-900">Los adicionales incluidos en el precio de la reserva se muestran por separado cuando coinciden con el cálculo del paquete. Revisá los importes y la comisión antes de guardar.{Number(selectedReserva.paquete?.gastos_reserva) > 0 && <> El paquete también sugiere gastos de reserva por {new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 2 }).format(Number(selectedReserva.paquete?.gastos_reserva))} por pasajero.</>}</p>
+                {requiereRevision && <p className="mb-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">No se pudo comprobar el desglose con los precios actuales del paquete. Se conserva el total pactado; revisá y cargá los conceptos y la comisión manualmente.</p>}
                 <div className="flex items-center justify-between mb-2">
                   <label className="text-sm font-semibold text-gray-700">Ítems</label>
                   <div className="flex items-center gap-3">

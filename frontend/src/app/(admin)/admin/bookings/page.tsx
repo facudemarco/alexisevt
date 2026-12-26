@@ -6,6 +6,8 @@ import { fetchApi } from "@/lib/api";
 import Cookies from "js-cookie";
 import { cn } from "@/lib/utils";
 import { RoomsEditor, validateRooms, type RoomForm } from "@/components/booking-rooms-editor";
+import { dibujarReserva, copiarReserva, descargarReservaPDF } from "@/lib/reserva-export";
+import { desglosarReserva, type AdicionalPrecio } from "@/lib/liquidacion";
 import {
   ChevronRight,
   Loader2,
@@ -26,6 +28,8 @@ import {
   Calendar,
   Layers,
   MapPin,
+  Download,
+  Copy,
 } from "lucide-react";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -81,6 +85,7 @@ interface PaqueteDetalle {
   duracion_noches: number;
   precio_base: number;
   precio_adicional?: number;
+  adicionales_json?: { adicionales_precio?: AdicionalPrecio[] } | null;
   moneda?: string;
   periodo?: string;
   regimen?: string;
@@ -237,6 +242,47 @@ function DetailModal({ reserva, onClose, onUpdate, onEdit }: {
   const isPendiente = reserva.estado_reserva === "Pendiente";
   const isRechazada = reserva.estado_reserva === "Rechazada";
   const totalPax = reserva.pasajeros_adultos + reserva.pasajeros_menores;
+  const desglose = desglosarReserva(reserva.precio_total, reserva.pasajeros_adultos, reserva.pasajeros_menores, reserva.paquete, reserva.hotel_id);
+
+  function canvasParaPasajeros() {
+    return dibujarReserva({
+      id: reserva.id,
+      estado: reserva.estado_reserva,
+      titular: reserva.cliente_nombre || "—",
+      destino,
+      salida: fmt(fechaSalidaEfectiva),
+      regreso: fmt(fechaRegresoEfectiva),
+      duracion: `${duracionDiasEfectiva ?? "—"} días, ${duracionNochesEfectiva ?? "—"} noches`,
+      hotel: hotelNombre,
+      regimen: hotelRegimen || "—",
+      transporte: reserva.transporte_manual || "",
+      moneda: reserva.moneda === "USD" ? "U$D" : "$",
+      total: reserva.precio_total ? reserva.precio_total.toLocaleString("es-AR") : "A confirmar",
+      conceptos: desglose.items.length > 1 ? desglose.items.map((item) => `${item.descripcion}: ${reserva.moneda === "USD" ? "U$D" : "$"} ${(Number(item.precio) * item.cant_pax).toLocaleString("es-AR")}`) : [],
+      pasajeros: reserva.pasajeros.map((pas) => ({
+        nombre: `${pas.nombre} ${pas.apellido}`.trim(),
+        documento: pas.dni || "—",
+        nacimiento: fmt(pas.fecha_nacimiento),
+        telefono: pas.telefono || "—",
+        ascenso: pas.punto_ascenso?.nombre_lugar || "—",
+        habitacion: reserva.habitaciones?.find((hab) => hab.id === pas.habitacion_id)?.identificacion || "",
+      })),
+    });
+  }
+
+  async function exportarReserva(tipo: "pdf" | "imagen") {
+    try {
+      const canvas = canvasParaPasajeros();
+      if (tipo === "imagen") {
+        await copiarReserva(canvas);
+        showToast("Imagen copiada al portapapeles");
+      } else {
+        await descargarReservaPDF(canvas, reserva.id);
+      }
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "No se pudo exportar la reserva");
+    }
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -315,6 +361,10 @@ function DetailModal({ reserva, onClose, onUpdate, onEdit }: {
                   )}
                   {reserva.transporte_manual && <p className="text-sm text-gray-700">Transporte: {reserva.transporte_manual}</p>}
                   {reserva.notas_viaje && <p className="text-sm text-gray-600 whitespace-pre-wrap">{reserva.notas_viaje}</p>}
+                  {desglose.items.length > 1 && desglose.items.map((item, index) => (
+                    <p key={index} className="text-sm text-gray-700">{item.descripcion}: {reserva.moneda === "USD" ? "U$D" : "$"} {(Number(item.precio) * item.cant_pax).toLocaleString("es-AR")}</p>
+                  ))}
+                  {desglose.requiereRevision && <p className="text-xs text-amber-700">No se pudo verificar el desglose con los precios actuales del paquete.</p>}
                   <p className="text-base font-black text-gray-900 pt-1">
                     Total: {reserva.precio_total ? `${reserva.moneda === "USD" ? "U$D" : "$"} ${reserva.precio_total.toLocaleString("es-AR")}` : "A confirmar"}
                   </p>
@@ -464,7 +514,7 @@ function DetailModal({ reserva, onClose, onUpdate, onEdit }: {
         {/* Footer actions */}
         <div className="px-6 py-4 border-t border-gray-200 flex flex-wrap items-center justify-between gap-3 bg-gray-50/50">
           {view === "detail" && (
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               <button
                 onClick={onEdit}
                 className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl border-2 border-[#1D5D8C] text-[#1D5D8C] font-bold text-sm hover:bg-[#1D5D8C]/5 transition-colors"
@@ -478,6 +528,12 @@ function DetailModal({ reserva, onClose, onUpdate, onEdit }: {
               >
                 <FileText className="w-4 h-4" />
                 Emitir Voucher
+              </button>
+              <button onClick={() => exportarReserva("pdf")} className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border-2 border-[#1D5D8C] text-[#1D5D8C] font-bold text-sm hover:bg-[#1D5D8C]/5">
+                <Download className="w-4 h-4" /> Descargar PDF
+              </button>
+              <button onClick={() => exportarReserva("imagen")} className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border-2 border-[#1D5D8C] text-[#1D5D8C] font-bold text-sm hover:bg-[#1D5D8C]/5">
+                <Copy className="w-4 h-4" /> Copiar imagen
               </button>
             </div>
           )}

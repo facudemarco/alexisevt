@@ -52,6 +52,29 @@ export function adicionalesLiquidacion(
     : [];
 }
 
+/** Desglosa solo si el precio guardado coincide con el cálculo vigente del paquete. */
+export function desglosarReserva(
+  total: number,
+  adultos: number,
+  menores: number,
+  paquete?: { precio_base: number; precio_adicional?: number; adicionales_json?: { adicionales_precio?: AdicionalPrecio[] } | null; hotel_detalles?: { hotel_id: number; precio?: number | null }[] } | null,
+  hotelId?: number | null,
+): { items: ItemSugerido[]; requiereRevision: boolean } {
+  const pax = Math.max(1, (adultos || 0) + (menores || 0));
+  const fallback = () => ({ items: itemsPorPasajero(total, pax), requiereRevision: !!paquete });
+  if (!paquete) return { items: itemsPorPasajero(total, pax), requiereRevision: false };
+  const adicionales = adicionalesLiquidacion(paquete.adicionales_json?.adicionales_precio, Number(paquete.precio_adicional || 0), adultos);
+  const sumaUnitarios = adicionales.reduce((n, item) => n + Math.round(Number(item.precio) * 100), 0);
+  if (sumaUnitarios !== Math.round(Number(paquete.precio_adicional || 0) * 100) || adicionales.some((item) => Number(item.precio) < 0)) return fallback();
+  const adicionalCentavos = sumaUnitarios * adultos;
+  const totalCentavos = Math.round(Number(total) * 100);
+  const baseCentavos = totalCentavos - adicionalCentavos;
+  const hotel = paquete.hotel_detalles?.find((h) => h.hotel_id === hotelId);
+  const bases = [Number(paquete.precio_base), Number(hotel?.precio || 0)].filter((value) => value > 0);
+  if (baseCentavos < 0 || !bases.some((value) => Math.round(value * 100) * pax === baseCentavos)) return fallback();
+  return { items: [...itemsPorPasajero(baseCentavos / 100, pax), ...adicionales.filter((item) => Number(item.precio) > 0 && item.cant_pax > 0)], requiereRevision: false };
+}
+
 export function previewComision(input: string, persisted: number, base: number, subtotal: number, pagos: number) {
   const parsed = Number(input);
   const porcentaje = input.trim() && Number.isFinite(parsed) && parsed >= 0 && parsed <= 100 ? parsed : persisted;
