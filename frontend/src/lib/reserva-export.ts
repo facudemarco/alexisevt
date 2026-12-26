@@ -15,68 +15,155 @@ export interface ReservaParaCompartir {
   pasajeros: { nombre: string; documento: string; nacimiento: string; telefono: string; ascenso: string; habitacion: string }[];
 }
 
-// Una presentación específica para pasajeros evita incluir datos internos por accidente.
+let logo: HTMLImageElement | undefined;
+
+/** Precarga el logo de la propia web antes de que el usuario pulse copiar. */
+export function prepararLogoReserva(): void {
+  if (logo || typeof window === "undefined") return;
+  logo = new Image();
+  logo.src = "/resources/logo.png";
+}
+
+// Comprobante de pasajeros: deliberadamente no incluye comisión ni datos del vendedor.
 export function dibujarReserva(data: ReservaParaCompartir): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
-  const width = 1240;
-  const lines: { texto: string; color?: string; bold?: boolean; size?: number; gap?: number }[] = [
-    { texto: `RESERVA #${data.id}`, bold: true, size: 38, color: "#1d5d8c", gap: 18 },
-    { texto: `Estado: ${data.estado}` },
-    { texto: `Titular: ${data.titular}` },
-    { texto: `Destino: ${data.destino}`, bold: true, gap: 10 },
-    { texto: `Salida: ${data.salida}   |   Regreso: ${data.regreso}` },
-    { texto: `Duración: ${data.duracion}` },
-    { texto: `Hotel: ${data.hotel}   |   Régimen: ${data.regimen}` },
-    ...(data.transporte ? [{ texto: `Transporte: ${data.transporte}` }] : []),
-    ...data.conceptos.map((texto) => ({ texto })),
-    { texto: `Total: ${data.moneda} ${data.total}`, bold: true, size: 28, color: "#1d5d8c", gap: 18 },
-    { texto: `PASAJEROS (${data.pasajeros.length})`, bold: true, size: 26, color: "#1d5d8c", gap: 12 },
-    ...data.pasajeros.flatMap((p, i) => [
-      { texto: `${i + 1}. ${p.nombre}`, bold: true },
-      { texto: `Documento: ${p.documento}   |   Nacimiento: ${p.nacimiento}` },
-      { texto: `Teléfono: ${p.telefono}   |   Ascenso: ${p.ascenso}` },
-      ...(p.habitacion ? [{ texto: `Habitación: ${p.habitacion}` }] : []),
-      { texto: "", gap: 10 },
-    ]),
-  ];
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("No se pudo generar la imagen de la reserva");
-  // Primero se mide con el mismo ancho usado para pintar, incluyendo texto largo.
-  const rows: typeof lines = [];
-  for (const line of lines) {
-    ctx.font = `${line.bold ? "bold " : ""}${line.size || 23}px Arial`;
-    let row = "";
-    for (const word of line.texto.split(/\s+/)) {
-      const next = row ? `${row} ${word}` : word;
-      if (row && ctx.measureText(next).width > width - 120) {
-        rows.push({ ...line, texto: row, gap: 0 });
-        row = word;
-      } else row = next;
-    }
-    rows.push({ ...line, texto: row });
-  }
+  const width = 1240;
   const pageHeight = Math.floor(width * 842 / 595);
-  let nextY = 70;
-  const positions = rows.map((row) => {
-    const size = row.size || 23;
-    if (nextY % pageHeight > pageHeight - size * 1.6) nextY = Math.ceil(nextY / pageHeight) * pageHeight + 45;
-    const y = nextY;
-    nextY += size * 1.6 + (row.gap || 0);
-    return y;
-  });
-  const height = nextY + 40;
-  if (height > 30000) throw new Error("La reserva es demasiado extensa para generar una imagen");
-  canvas.width = width;
-  canvas.height = Math.ceil(height);
-  ctx.fillStyle = "white";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = "#1d5d8c";
-  ctx.fillRect(0, 0, width, 14);
-  for (const [index, row] of rows.entries()) {
-    ctx.font = `${row.bold ? "bold " : ""}${row.size || 23}px Arial`;
-    ctx.fillStyle = row.color || "#172334";
-    ctx.fillText(row.texto, 60, positions[index]);
+  const margin = 76;
+  const contentWidth = width - margin * 2;
+  const ink = "#12223a";
+  const blue = "#1d5d8c";
+  const muted = "#617287";
+  const operations: (() => void)[] = [];
+  let y = 0;
+  let page = 0;
+  let maxY = 0;
+
+  const font = (size: number, bold = false) => `${bold ? "700" : "400"} ${size}px Arial, sans-serif`;
+  const rect = (x: number, top: number, w: number, h: number, color: string, radius = 0) => {
+    operations.push(() => {
+      ctx.fillStyle = color;
+      if (radius) { ctx.beginPath(); ctx.roundRect(x, top, w, h, radius); ctx.fill(); }
+      else ctx.fillRect(x, top, w, h);
+    });
+  };
+  const text = (value: string, x: number, baseline: number, size = 24, color = ink, bold = false) => {
+    operations.push(() => { ctx.fillStyle = color; ctx.font = font(size, bold); ctx.fillText(value, x, baseline); });
+  };
+  const wrap = (value: string, maxWidth: number, size: number, bold = false): string[] => {
+    ctx.font = font(size, bold);
+    const result: string[] = [];
+    let line = "";
+    for (const word of String(value || "—").split(/\s+/)) {
+      // Parte palabras más anchas que una línea, por ejemplo correos o códigos extensos.
+      let part = "";
+      for (const char of Array.from(word)) {
+        if (part && ctx.measureText(part + char).width > maxWidth) { if (line) { result.push(line); line = ""; } result.push(part); part = char; }
+        else part += char;
+      }
+      const next = line ? `${line} ${part}` : part;
+      if (line && ctx.measureText(next).width > maxWidth) { result.push(line); line = part; }
+      else line = next;
+    }
+    if (line) result.push(line);
+    return result.length ? result : ["—"];
+  };
+  const pageHeader = (index: number) => {
+    const top = index * pageHeight;
+    rect(0, top, width, index ? 108 : 272, blue);
+    rect(0, top + (index ? 108 : 272), width, 8, "#b7dff0");
+    if (index) {
+      text("ALEXIS EVT", margin, top + 52, 25, "#ffffff", true);
+      text(`RESERVA #${data.id}  ·  CONTINUACIÓN`, margin, top + 86, 19, "#d5eaf5", true);
+      return;
+    }
+    text("ALEXIS EVT", margin, top + 62, 28, "#ffffff", true);
+    text("VIAJES Y TURISMO", margin, top + 91, 16, "#cde6f2", true);
+    text("Tu reserva de viaje", margin, top + 157, 40, "#ffffff", true);
+    text(`COMPROBANTE DE RESERVA  ·  #${data.id}`, margin, top + 208, 19, "#d5eaf5", true);
+    const src = logo?.complete && logo.naturalWidth ? logo : document.querySelector<HTMLImageElement>('img[alt="Logo"]');
+    if (src?.complete && src.naturalWidth) operations.push(() => {
+      ctx.save(); ctx.beginPath(); ctx.arc(width - margin - 76, top + 133, 72, 0, Math.PI * 2); ctx.fillStyle = "#ffffff"; ctx.fill(); ctx.clip();
+      ctx.drawImage(src, width - margin - 143, top + 66, 134, 134); ctx.restore();
+    });
+  };
+  pageHeader(0);
+  y = 320;
+  const ensure = (height: number) => {
+    if (height > pageHeight - 210) throw new Error("Un dato de la reserva es demasiado largo para el comprobante");
+    if (y + height > (page + 1) * pageHeight - 55) { page++; pageHeader(page); y = page * pageHeight + 150; }
+  };
+  const title = (label: string) => {
+    ensure(180);
+    text(label.toUpperCase(), margin, y + 23, 19, blue, true);
+    rect(margin, y + 38, contentWidth, 2, "#dce8ee");
+    y += 62;
+  };
+  const field = (label: string, value: string) => {
+    const rows = wrap(value, contentWidth - 44, 25, true);
+    const h = 64 + rows.length * 34;
+    ensure(h + 12);
+    rect(margin, y, contentWidth, h, "#f3f8fb", 14);
+    text(label.toUpperCase(), margin + 22, y + 28, 15, muted, true);
+    rows.forEach((line, i) => text(line, margin + 22, y + 61 + i * 34, 25, ink, true));
+    y += h + 12;
+  };
+  const simple = (label: string, value: string) => {
+    const rows = wrap(label ? `${label}: ${value}` : value, contentWidth - 34, 22);
+    const h = rows.length * 32 + 10;
+    ensure(h);
+    rows.forEach((line, i) => text(line, margin + 16, y + 24 + i * 32, 22));
+    y += h;
+  };
+  title("Datos de la reserva");
+  field("Titular", data.titular);
+  field("Destino", data.destino);
+  simple("Estado", data.estado);
+  simple("Salida", data.salida);
+  simple("Regreso", data.regreso);
+  simple("Duración", data.duracion);
+  simple("Hotel", data.hotel);
+  simple("Régimen", data.regimen);
+  if (data.transporte) simple("Transporte", data.transporte);
+  y += 25;
+  title("Detalle del viaje");
+  for (const concepto of data.conceptos) simple("", concepto);
+  const totalRows = wrap(`${data.moneda} ${data.total}`, contentWidth - 46, 32, true);
+  ensure(84 + totalRows.length * 40);
+  rect(margin, y, contentWidth, 72 + totalRows.length * 40, "#eaf5fa", 14);
+  text("TOTAL DE LA RESERVA", margin + 22, y + 31, 17, blue, true);
+  totalRows.forEach((line, i) => text(line, margin + 22, y + 72 + i * 40, 32, blue, true));
+  y += 100 + totalRows.length * 40;
+  title(`Pasajeros (${data.pasajeros.length})`);
+  if (!data.pasajeros.length) simple("Pasajeros", "Sin datos cargados");
+  for (const [index, p] of data.pasajeros.entries()) {
+    const names = wrap(`${index + 1}. ${p.nombre}`, contentWidth - 44, 25, true);
+    const details = [
+      ...wrap(`Documento: ${p.documento}  ·  Nacimiento: ${p.nacimiento}`, contentWidth - 44, 21),
+      ...wrap(`Teléfono: ${p.telefono}  ·  Ascenso: ${p.ascenso}`, contentWidth - 44, 21),
+      ...(p.habitacion ? wrap(`Habitación: ${p.habitacion}`, contentWidth - 44, 21) : []),
+    ];
+    const h = 40 + names.length * 34 + details.length * 31;
+    ensure(h + 14);
+    rect(margin, y, contentWidth, h, "#f3f8fb", 14);
+    names.forEach((line, i) => text(line, margin + 22, y + 36 + i * 34, 25, ink, true));
+    details.forEach((line, i) => text(line, margin + 22, y + 36 + names.length * 34 + i * 31, 21, muted));
+    y += h + 14;
   }
+  ensure(105);
+  y += 32;
+  rect(margin, y, contentWidth, 2, "#dce8ee");
+  text("Gracias por viajar con Alexis EVT", margin, y + 39, 22, blue, true);
+  text("Comprobante de reserva", margin, y + 68, 17, muted);
+  maxY = y + 100;
+  if (maxY > 30000) throw new Error("La reserva es demasiado extensa para generar una imagen");
+  canvas.width = width;
+  canvas.height = Math.ceil(maxY);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  operations.forEach((draw) => draw());
   return canvas;
 }
 
@@ -133,3 +220,4 @@ export async function descargarReservaPDF(canvas: HTMLCanvasElement, id: number)
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
+

@@ -6,7 +6,7 @@ import { fetchApi } from "@/lib/api";
 import Cookies from "js-cookie";
 import { cn } from "@/lib/utils";
 import { RoomsEditor, validateRooms, type RoomForm } from "@/components/booking-rooms-editor";
-import { dibujarReserva, copiarReserva, descargarReservaPDF } from "@/lib/reserva-export";
+import { dibujarReserva, copiarReserva, descargarReservaPDF, prepararLogoReserva } from "@/lib/reserva-export";
 import { desglosarReserva, type AdicionalPrecio } from "@/lib/liquidacion";
 import {
   ChevronRight,
@@ -201,6 +201,8 @@ function DetailModal({ reserva, onClose, onUpdate, onEdit }: {
   const [motivo, setMotivo] = useState("");
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => { prepararLogoReserva(); }, []);
 
   function showToast(msg: string) {
     setToast(msg);
