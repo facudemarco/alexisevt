@@ -123,7 +123,7 @@ export default function MiCuentaPage() {
     <div
       className="relative min-h-screen w-full"
       style={{
-        backgroundImage: "url('/resources/hero_cartelera.png')",
+        backgroundImage: "url('/resources/hero_cartelera.webp')",
         backgroundSize: "cover",
         backgroundPosition: "center",
       }}

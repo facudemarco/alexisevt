@@ -8,7 +8,9 @@ import Image from "next/image";
 import { useAuth } from "@/components/auth-provider";
 
 const DEFAULT_VIDEO_URL = "https://player.vimeo.com/video/1178920147?background=1&autoplay=1&loop=1&muted=1&autopause=0";
-const DEFAULT_POSTER_URL = "/resources/hero_cartelera.png";
+const DEFAULT_POSTER_URL = "/resources/hero_cartelera.webp";
+// Valor por defecto de la API: misma imagen, sin comprimir (3,9 MB).
+const API_DEFAULT_POSTER_URL = "/resources/hero_cartelera.png";
 
 function formatVimeoEmbedUrl(url?: string): string {
   if (!url || url.trim() === "") return DEFAULT_VIDEO_URL;
@@ -51,7 +53,7 @@ export function HeroSection() {
           const mobile = window.matchMedia("(max-width: 767px)").matches;
           setVideoUrl(formatVimeoEmbedUrl(mobile && data.mobile_video_url ? data.mobile_video_url : data.video_url));
         }
-        if (data?.poster_url) {
+        if (data?.poster_url && data.poster_url !== API_DEFAULT_POSTER_URL) {
           setPosterUrl(data.poster_url);
         }
       })
