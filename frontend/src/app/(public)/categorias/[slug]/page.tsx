@@ -52,7 +52,7 @@ export default async function CategoryPage({ params }: Params) {
       <div className="w-full h-[160px] md:h-[200px] relative flex-shrink-0 overflow-hidden bg-gray-900">
         <div 
           className="absolute inset-0 bg-cover bg-center opacity-70"
-          style={{ backgroundImage: "url('/resources/hero_cartelera.png')" }}
+          style={{ backgroundImage: "url('/resources/hero_cartelera.webp')" }}
         />
         <div className="absolute inset-0 pointer-events-none overflow-hidden">
           <iframe

@@ -1,10 +1,37 @@
-from sqlalchemy.orm import Session, joinedload
+from datetime import date
+from sqlalchemy.orm import Session, joinedload, selectinload
 from app.models.package import Paquete, PaqueteHotel, PaqueteFechaSalida
 from app.models.config import Categoria, Hotel, Transporte, Servicio, PuntoAscenso
 from app.schemas.package import PaqueteCreate, PaqueteUpdate
 
 
+def paquete_loaders(paquete=None):
+    """Loader options for every relationship serialized by schemas.Paquete.
+
+    The database is remote, so each lazy load costs a full network round trip.
+    Collections use one SELECT ... IN per relationship instead of JOINs, which
+    would multiply rows (hotels x boarding points x departures).
+    `paquete` is an optional parent loader, e.g. selectinload(Reserva.paquete).
+    """
+    def path(strategy, attribute):
+        return strategy(attribute) if paquete is None else getattr(paquete, strategy.__name__)(attribute)
+
+    return (
+        path(joinedload, Paquete.destino),
+        path(joinedload, Paquete.categoria),
+        path(joinedload, Paquete.aerolinea),
+        path(selectinload, Paquete.hotel_detalles).joinedload(PaqueteHotel.hotel),
+        path(selectinload, Paquete.transportes),
+        path(selectinload, Paquete.servicios),
+        path(selectinload, Paquete.puntos_ascenso),
+        path(selectinload, Paquete.aereo_puntos_ascenso),
+        path(selectinload, Paquete.fechas_salida),
+    )
+
+
 def get_paquete(db: Session, paquete_id: int):
+    # Aquí un único JOIN gana: aunque repite filas (hasta ~435 KB), cada SELECT
+    # adicional sumaría un viaje de red a la base remota.
     return (
         db.query(Paquete)
         .options(
@@ -24,23 +51,18 @@ def get_paquete(db: Session, paquete_id: int):
 
 
 def get_paquetes(db: Session, skip: int = 0, limit: int = 100):
-    return (
+    paquetes = (
         db.query(Paquete)
-        .options(
-            joinedload(Paquete.destino),
-            joinedload(Paquete.categoria),
-            joinedload(Paquete.hotel_detalles).joinedload(PaqueteHotel.hotel),
-            joinedload(Paquete.transportes),
-            joinedload(Paquete.puntos_ascenso),
-            joinedload(Paquete.aereo_puntos_ascenso),
-            joinedload(Paquete.aerolinea),
-            joinedload(Paquete.fechas_salida),
-        )
+        .options(*paquete_loaders())
         .filter(Paquete.estado == True, Paquete.es_borrador == False)
         .offset(skip)
         .limit(limit)
         .all()
     )
+    # The list has always come back by first departure (packages without
+    # departures first) because of the ORDER BY of the joined relationship.
+    paquetes.sort(key=lambda p: min((f.fecha_salida for f in p.fechas_salida), default=date.min))
+    return paquetes
 
 
 def get_paquetes_by_category_slug(db: Session, slug: str):
@@ -48,11 +70,7 @@ def get_paquetes_by_category_slug(db: Session, slug: str):
     return (
         db.query(Paquete)
         .join(Categoria, Paquete.categoria_id == Categoria.id)
-        .options(
-            joinedload(Paquete.destino),
-            joinedload(Paquete.categoria),
-            joinedload(Paquete.hotel_detalles),
-        )
+        .options(*paquete_loaders())
         .filter(Categoria.slug == slug)
         .filter(Paquete.estado == True)
         .filter(Paquete.deleted_at == None)

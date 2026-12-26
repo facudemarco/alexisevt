@@ -32,7 +32,7 @@ export default function QuienesSomosPage() {
       <section className="relative h-[480px] md:h-[560px] bg-gray-900 overflow-hidden flex-shrink-0">
         <div 
           className="absolute inset-0 bg-cover bg-center opacity-90"
-          style={{ backgroundImage: "url('/resources/hero_cartelera.png')" }}
+          style={{ backgroundImage: "url('/resources/hero_cartelera.webp')" }}
         />
         <div className="absolute inset-0 pointer-events-none overflow-hidden">
           <iframe

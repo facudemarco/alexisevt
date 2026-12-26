@@ -49,7 +49,7 @@ export default function LoginPage() {
       <div className="relative h-[200px] md:h-[260px] bg-gray-900 overflow-hidden flex-shrink-0">
         <div 
           className="absolute inset-0 bg-cover bg-center opacity-70"
-          style={{ backgroundImage: "url('/resources/hero_cartelera.png')" }}
+          style={{ backgroundImage: "url('/resources/hero_cartelera.webp')" }}
         />
         <div className="absolute inset-0 pointer-events-none overflow-hidden">
           <iframe
@@ -70,7 +70,7 @@ export default function LoginPage() {
         {/* Video de fondo muy atenuado */}
         <div 
           className="absolute inset-0 bg-cover bg-center"
-          style={{ backgroundImage: "url('/resources/hero_cartelera.png')" }}
+          style={{ backgroundImage: "url('/resources/hero_cartelera.webp')" }}
         />
         <div className="absolute inset-0 pointer-events-none overflow-hidden">
           <iframe

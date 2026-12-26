@@ -65,6 +65,7 @@ export function PackageCard({ pkg, compact = false }: { pkg: Package; compact?: 
             src={bgImage}
             alt={pkg.destino?.nombre || "Destino"}
             fill
+            sizes="(max-width: 1023px) 100vw, 750px"
             className="object-cover transition-transform duration-700 group-hover:scale-105"
           />
           <div className="absolute inset-0 bg-black/55 transition-colors group-hover:bg-black/45" />
@@ -152,6 +153,7 @@ export function PackageCard({ pkg, compact = false }: { pkg: Package; compact?: 
           src={bgImage}
           alt={pkg.destino?.nombre || "Destino"}
           fill
+          sizes="(max-width: 1023px) 100vw, 750px"
           className="object-cover transition-transform duration-700 group-hover:scale-105"
         />
         <div className="absolute inset-0 bg-black/55 transition-colors group-hover:bg-black/45" />

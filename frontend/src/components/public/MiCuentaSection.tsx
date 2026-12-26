@@ -56,7 +56,7 @@ export function MiCuentaSection() {
       {/* Subtle background */}
       <div
         className="absolute inset-0 z-0 bg-cover bg-center opacity-10 pointer-events-none"
-        style={{ backgroundImage: "url('/resources/hero_cartelera.png')" }}
+        style={{ backgroundImage: "url('/resources/hero_cartelera.webp')" }}
       />
 
       <div className="relative z-10 w-full max-w-4xl mx-auto px-4 py-14">
