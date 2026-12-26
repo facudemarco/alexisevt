@@ -71,17 +71,20 @@ DEFAULT_VIDEO_URL = "https://player.vimeo.com/video/1178920147?background=1&auto
 DEFAULT_POSTER_URL = "/resources/hero_cartelera.png"
 
 
-def get_site_config(db: Session, key: str, default: str = "") -> str:
-    item = db.query(models_config.SiteConfig).filter(models_config.SiteConfig.clave == key).first()
-    return item.valor if item and item.valor is not None else default
-
-
 @router.get("/home-banner", response_model=schemas_config.HomeBannerConfig)
 def get_home_banner(db: Session = Depends(get_db)):
+    # Una sola consulta: la base es remota y cada viaje suma latencia.
+    values = {
+        item.clave: item.valor
+        for item in db.query(models_config.SiteConfig).filter(models_config.SiteConfig.clave.in_((
+            "home_banner_video_url", "home_banner_mobile_video_url", "home_banner_poster_url",
+        )))
+        if item.valor is not None
+    }
     return schemas_config.HomeBannerConfig(
-        video_url=get_site_config(db, "home_banner_video_url", DEFAULT_VIDEO_URL),
-        mobile_video_url=get_site_config(db, "home_banner_mobile_video_url", ""),
-        poster_url=get_site_config(db, "home_banner_poster_url", DEFAULT_POSTER_URL),
+        video_url=values.get("home_banner_video_url", DEFAULT_VIDEO_URL),
+        mobile_video_url=values.get("home_banner_mobile_video_url", ""),
+        poster_url=values.get("home_banner_poster_url", DEFAULT_POSTER_URL),
     )
 
 
