@@ -6,7 +6,7 @@ import { fetchApi } from "@/lib/api";
 import Cookies from "js-cookie";
 import { cn } from "@/lib/utils";
 import { RoomsEditor, validateRooms, type RoomForm } from "@/components/booking-rooms-editor";
-import { dibujarReserva, copiarReserva, descargarReservaPDF, prepararLogoReserva } from "@/lib/reserva-export";
+import { dibujarReserva, copiarReserva, descargarReservaPDF, prepararLogoReserva, resumenComprobante, type LiquidacionParaComprobante } from "@/lib/reserva-export";
 import { desglosarReserva, type AdicionalPrecio } from "@/lib/liquidacion";
 import {
   ChevronRight,
@@ -85,6 +85,9 @@ interface PaqueteDetalle {
   duracion_noches: number;
   precio_base: number;
   precio_adicional?: number;
+  transporte_incluido?: boolean | null;
+  transporte_tipo?: string | null;
+  transportes?: { nombre: string; tipo?: string | null }[];
   adicionales_json?: { adicionales_precio?: AdicionalPrecio[] } | null;
   moneda?: string;
   periodo?: string;
@@ -190,6 +193,11 @@ function FilterSelect({ label, value, onChange, children }: {
 
 type ModalView = "detail" | "reject" | "cancel" | "revert";
 
+type DatosComprobante =
+  | { estado: "cargando" }
+  | { estado: "error" }
+  | { estado: "listo"; liquidacion: LiquidacionParaComprobante | null };
+
 function DetailModal({ reserva, onClose, onUpdate, onEdit }: {
   reserva: Reserva;
   onClose: () => void;
@@ -201,8 +209,28 @@ function DetailModal({ reserva, onClose, onUpdate, onEdit }: {
   const [motivo, setMotivo] = useState("");
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [datosComprobante, setDatosComprobante] = useState<DatosComprobante>({ estado: "cargando" });
+  const [intentoComprobante, setIntentoComprobante] = useState(0);
 
   useEffect(() => { prepararLogoReserva(); }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setDatosComprobante({ estado: "cargando" });
+    const token = Cookies.get("access_token");
+    fetch(`${process.env.NEXT_PUBLIC_API_URL}/liquidaciones/by-reserva/${reserva.id}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      signal: controller.signal,
+    }).then(async (response) => {
+      if (response.status === 404) return null;
+      if (!response.ok) throw new Error("No se pudo consultar la liquidación");
+      const liq = await response.json() as LiquidacionParaComprobante;
+      if (!Array.isArray(liq.items) || liq.subtotal == null || liq.total_pagos == null || !Number.isFinite(Number(liq.subtotal)) || !Number.isFinite(Number(liq.total_pagos)) || liq.items.some((item) => !Number.isFinite(Number(item.precio)) || !Number.isFinite(Number(item.cant_pax)))) throw new Error("Datos de liquidación inválidos");
+      return liq;
+    }).then((liquidacion) => { if (!controller.signal.aborted) setDatosComprobante({ estado: "listo", liquidacion }); })
+      .catch(() => { if (!controller.signal.aborted) setDatosComprobante({ estado: "error" }); });
+    return () => controller.abort();
+  }, [reserva.id, intentoComprobante]);
 
   function showToast(msg: string) {
     setToast(msg);
@@ -247,9 +275,21 @@ function DetailModal({ reserva, onClose, onUpdate, onEdit }: {
   const desglose = desglosarReserva(reserva.precio_total, reserva.pasajeros_adultos, reserva.pasajeros_menores, reserva.paquete, reserva.hotel_id);
 
   function canvasParaPasajeros() {
+    if (datosComprobante.estado !== "listo") throw new Error("No se pudieron consultar los pagos. Volvé a intentarlo antes de exportar.");
+    const liq = datosComprobante.liquidacion;
+    const moneda = (reserva.moneda ?? p?.moneda) === "USD" ? "U$D" : "$";
+    const resumen = resumenComprobante(reserva.precio_total, moneda, liq, desglose.items);
+    const transportes = p?.transportes?.map((t) => t.tipo || t.nombre).filter(Boolean).join(", ");
     return dibujarReserva({
       id: reserva.id,
       estado: reserva.estado_reserva,
+      fechaReserva: fmt(reserva.fecha_creacion),
+      adultos: reserva.pasajeros_adultos,
+      menores: reserva.pasajeros_menores,
+      noches: duracionNochesEfectiva == null ? "—" : String(duracionNochesEfectiva),
+      abonado: resumen.abonado,
+      saldo: resumen.saldo,
+      saldoAFavor: resumen.saldoAFavor,
       titular: reserva.cliente_nombre || "—",
       destino,
       salida: fmt(fechaSalidaEfectiva),
@@ -257,10 +297,10 @@ function DetailModal({ reserva, onClose, onUpdate, onEdit }: {
       duracion: `${duracionDiasEfectiva ?? "—"} días, ${duracionNochesEfectiva ?? "—"} noches`,
       hotel: hotelNombre,
       regimen: hotelRegimen || "—",
-      transporte: reserva.transporte_manual || "",
-      moneda: reserva.moneda === "USD" ? "U$D" : "$",
-      total: reserva.precio_total ? reserva.precio_total.toLocaleString("es-AR") : "A confirmar",
-      conceptos: desglose.items.length > 1 ? desglose.items.map((item) => `${item.descripcion}: ${reserva.moneda === "USD" ? "U$D" : "$"} ${(Number(item.precio) * item.cant_pax).toLocaleString("es-AR")}`) : [],
+      transporte: reserva.transporte_manual || transportes || (p?.transporte_incluido ? p.transporte_tipo || "Transporte incluido" : ""),
+      moneda,
+      total: resumen.total,
+      conceptos: resumen.conceptos,
       pasajeros: reserva.pasajeros.map((pas) => ({
         nombre: `${pas.nombre} ${pas.apellido}`.trim(),
         documento: pas.dni || "—",
@@ -531,12 +571,14 @@ function DetailModal({ reserva, onClose, onUpdate, onEdit }: {
                 <FileText className="w-4 h-4" />
                 Emitir Voucher
               </button>
-              <button onClick={() => exportarReserva("pdf")} className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border-2 border-[#1D5D8C] text-[#1D5D8C] font-bold text-sm hover:bg-[#1D5D8C]/5">
+              <button disabled={datosComprobante.estado !== "listo"} onClick={() => exportarReserva("pdf")} className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border-2 border-[#1D5D8C] text-[#1D5D8C] font-bold text-sm hover:bg-[#1D5D8C]/5 disabled:opacity-50">
                 <Download className="w-4 h-4" /> Descargar PDF
               </button>
-              <button onClick={() => exportarReserva("imagen")} className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border-2 border-[#1D5D8C] text-[#1D5D8C] font-bold text-sm hover:bg-[#1D5D8C]/5">
+              <button disabled={datosComprobante.estado !== "listo"} onClick={() => exportarReserva("imagen")} className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border-2 border-[#1D5D8C] text-[#1D5D8C] font-bold text-sm hover:bg-[#1D5D8C]/5 disabled:opacity-50">
                 <Copy className="w-4 h-4" /> Copiar imagen
               </button>
+              {datosComprobante.estado === "cargando" && <span className="text-xs text-gray-500">Consultando pagos…</span>}
+              {datosComprobante.estado === "error" && <button onClick={() => setIntentoComprobante((n) => n + 1)} className="text-xs text-red-700 underline">No se pudieron consultar los pagos. Reintentar</button>}
             </div>
           )}
           {view !== "detail" && <div />}
